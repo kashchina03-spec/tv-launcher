@@ -4,16 +4,15 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.BaseAdapter;
-import android.widget.GridView;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -27,42 +26,29 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static class AppItem {
+        String pkg;
         String label;
         Drawable icon;
         Intent launch;
     }
 
-    private GridView grid;
-    private AppAdapter adapter;
-    private final List<AppItem> apps = new ArrayList<>();
+    private LinearLayout tiles;
+    private TextView headline;
+    private int focusIndex = 0;
+    private String lastSignature = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-
-        grid = (GridView) findViewById(R.id.grid);
-        adapter = new AppAdapter();
-        grid.setAdapter(adapter);
-        grid.setOnItemClickListener(new android.widget.AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                try {
-                    startActivity(apps.get(position).launch);
-                } catch (Exception e) {
-                    Toast.makeText(MainActivity.this, "Cannot open this app", Toast.LENGTH_SHORT).show();
-                }
-            }
-        });
-        grid.requestFocus();
+        tiles = (LinearLayout) findViewById(R.id.tiles);
+        headline = (TextView) findViewById(R.id.headline);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        apps.clear();
-        apps.addAll(loadApps());
-        adapter.notifyDataSetChanged();
+        refreshRow();
     }
 
     @Override
@@ -77,6 +63,80 @@ public class MainActivity extends Activity {
             return true;
         }
         return super.onKeyDown(keyCode, event);
+    }
+
+    private void refreshRow() {
+        List<AppItem> apps = loadApps();
+        StringBuilder sig = new StringBuilder();
+        for (AppItem a : apps) {
+            sig.append(a.pkg).append(';');
+        }
+        if (sig.toString().equals(lastSignature) && tiles.getChildCount() > 0) {
+            return;
+        }
+        lastSignature = sig.toString();
+        buildRow(apps);
+    }
+
+    private void buildRow(List<AppItem> apps) {
+        tiles.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(this);
+
+        for (int i = 0; i < apps.size(); i++) {
+            final AppItem item = apps.get(i);
+            final int index = i;
+
+            View tile = inflater.inflate(R.layout.item_app, tiles, false);
+            ((ImageView) tile.findViewById(R.id.icon)).setImageDrawable(item.icon);
+            tile.setContentDescription(item.label);
+
+            tile.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    open(item);
+                }
+            });
+
+            tile.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    float scale = hasFocus ? 1.18f : 1f;
+                    v.animate()
+                            .scaleX(scale)
+                            .scaleY(scale)
+                            .translationZ(hasFocus ? 20f : 0f)
+                            .setDuration(150)
+                            .start();
+                    if (hasFocus) {
+                        focusIndex = index;
+                        headline.setText(item.label);
+                    }
+                }
+            });
+
+            tiles.addView(tile);
+        }
+
+        if (apps.isEmpty()) {
+            headline.setText("Home");
+            return;
+        }
+
+        final View target = tiles.getChildAt(Math.min(focusIndex, apps.size() - 1));
+        tiles.post(new Runnable() {
+            @Override
+            public void run() {
+                target.requestFocus();
+            }
+        });
+    }
+
+    private void open(AppItem item) {
+        try {
+            startActivity(item.launch);
+        } catch (Exception e) {
+            Toast.makeText(this, "Cannot open this app", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private List<AppItem> loadApps() {
@@ -102,6 +162,7 @@ public class MainActivity extends Activity {
                     continue;
                 }
                 AppItem item = new AppItem();
+                item.pkg = pkg;
                 item.label = info.loadLabel(pm).toString();
                 item.icon = info.loadIcon(pm);
                 item.launch = launch;
@@ -115,35 +176,16 @@ public class MainActivity extends Activity {
                 return a.label.compareToIgnoreCase(b.label);
             }
         });
+
+        AppItem settings = new AppItem();
+        settings.pkg = "settings";
+        settings.label = "Settings";
+        Drawable gear = getResources().getDrawable(android.R.drawable.ic_menu_preferences, getTheme());
+        gear.mutate().setTint(Color.WHITE);
+        settings.icon = gear;
+        settings.launch = new Intent(Settings.ACTION_SETTINGS);
+        items.add(settings);
+
         return items;
-    }
-
-    private class AppAdapter extends BaseAdapter {
-        @Override
-        public int getCount() {
-            return apps.size();
-        }
-
-        @Override
-        public Object getItem(int position) {
-            return apps.get(position);
-        }
-
-        @Override
-        public long getItemId(int position) {
-            return position;
-        }
-
-        @Override
-        public View getView(int position, View convertView, ViewGroup parent) {
-            View v = convertView;
-            if (v == null) {
-                v = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_app, parent, false);
-            }
-            AppItem item = apps.get(position);
-            ((ImageView) v.findViewById(R.id.icon)).setImageDrawable(item.icon);
-            ((TextView) v.findViewById(R.id.label)).setText(item.label);
-            return v;
-        }
     }
 }
