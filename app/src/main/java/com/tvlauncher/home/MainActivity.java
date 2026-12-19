@@ -1,6 +1,7 @@
 package com.tvlauncher.home;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -185,6 +186,29 @@ public class MainActivity extends Activity {
         settings.icon = gear;
         settings.launch = new Intent(Settings.ACTION_SETTINGS);
         items.add(settings);
+
+        // Google Settings (Google Play services). It has no launcher icon on TV,
+        // so open its screen directly, the same way Activity Launcher does.
+        ComponentName[] googleSettings = {
+                new ComponentName("com.google.android.gms",
+                        "com.google.android.gms.app.settings.GoogleSettingsActivity"),
+                new ComponentName("com.google.android.gms",
+                        "com.google.android.gms.app.settings.GoogleSettingsIALink")
+        };
+        for (ComponentName cn : googleSettings) {
+            try {
+                pm.getActivityInfo(cn, 0);
+                AppItem google = new AppItem();
+                google.pkg = "google-settings";
+                google.label = "Google Settings";
+                google.icon = pm.getApplicationIcon("com.google.android.gms");
+                google.launch = new Intent().setComponent(cn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                items.add(google);
+                break;
+            } catch (PackageManager.NameNotFoundException e) {
+                // Not on this TV, try the next one.
+            }
+        }
 
         return items;
     }
